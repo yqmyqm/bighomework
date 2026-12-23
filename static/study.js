@@ -45,13 +45,16 @@ function bookmark(){
 function outlineView(){
  dialog('图表索引',outlineItems.map(r=>'<button onclick="go('+r.page+');closeDialog()"><b class="purple">'+r.label+'　·　第 '+r.page+' 页</b><br>'+esc(r.excerpt)+'</button>').join('')||'没有识别到独立图表标题。')
 }
-function plain(){if(id){textMode=!textMode;pageChanged()}}
+function plain(){if(id){dual=false;textMode=!textMode;pageChanged()}}
 async function pageChanged(){
  localStorage.setItem('current',id);localStorage.setItem('page:'+id,pg)
  document.querySelector('#track i').style.width=(100*pg/current().pages)+'%'
  el('sheet').hidden=textMode;el('transcript').hidden=!textMode
  el('plain').textContent=textMode?'PDF 视图':'文本视图'
  renderNav()
+ el('parallel').hidden=!dual
+ el('dual').textContent=dual?'返回 PDF':'中英对照'
+ if(dual){el('sheet').hidden=true;el('transcript').hidden=true;return showDual()}
  if(textMode){
  const url='text/'+id+'/'+pg
  el('transcript').textContent='提取中…'
@@ -94,7 +97,7 @@ function exportNotes(){downloadMD(notes().map(n=>'# '+n.title+' · P. '+n.page+'
 function summary(x){
  return '<details><summary>查看协作记录与检索词</summary><p>'+esc(x.keys)+'</p>'+x.trace.map(t=>'<div class="navlink">'+esc(t.role)+'<small>'+esc(t.model)+' · '+t.tokens+' tokens</small></div>').join('')+'</details>'+(x.previous?'<small>追问自 '+esc(x.previous)+'</small><br>':'')
 }
-function report(){
+function oldReport(){
  const d=lib.evaluation
  if(!d)return originalReport()
  dialog('检索评测 · OCTOPUS','<p>开发集 · '+d.n+' 道有证据页的问题。指标只反映前五段中的页码命中情况。</p>'+d.rows.map(x=>'<b>'+esc(x.name)+'</b><div class="bar"><span>'+x.hit+' / '+d.n+' 命中</span><small>MRR@5 '+x.mrr+' · '+x.ms+' ms</small></div><progress value="'+x.hit+'" max="'+d.n+'"></progress>').join('')+'<h3>逐题排名</h3><small>数字顺序与上方方法一致，横线表示未命中。</small>'+d.rows[0].details.map((r,i)=>'<div class="rank">'+esc(r.query)+'<br><b>第 '+r.gold+' 页　'+d.rows.map(row=>row.details[i].rank||'—').join('　/　')+'</b></div>').join(''))

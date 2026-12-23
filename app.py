@@ -1,10 +1,10 @@
 import threading, webbrowser
 from flask import Flask, request, send_file, jsonify, abort
-from engine import *
+from research import *
 PORT=int(os.getenv("PAPER_PORT","18248"))
 app=Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"]=42*1024**2
-lock=threading.Lock()
+lock=pdf_lock
 
 @app.before_request
 def local():
@@ -20,7 +20,7 @@ def home(): return app.send_static_file("index.html")
 @app.get("/library")
 def library():
     files=sorted(DATA.glob("????????????????????.json"),key=lambda f:-f.stat().st_mtime)
-    return jsonify(items=[read(f)["meta"] for f in files],model=MODEL,key=bool(KEY),base=BASE,history=read(DATA/"history.json",[]),evaluation=read(DATA/"results.json"))
+    return jsonify(items=[read(f)["meta"] for f in files],model=MODEL,models=MODELS,key=bool(KEY),base=BASE,history=read(DATA/"history.json",[]),evaluation=read(DATA/"results.json"))
 
 @app.post("/upload")
 def upload():
@@ -66,11 +66,50 @@ def task():
         match=next((h for h in read(DATA/"history.json",[]) if h["ids"]==ids and h["question"]==x["previous"] and h["answer"]==x.get("answer")),None)
         if not match: raise ValueError("找不到关联记录，请重新选择历史回答")
         context=dict(question=match["question"],answer=match["answer"][:1600])
-    result=ask(ids,q,x["mode"],x["verify"],context,focus)
+    token=x.get("token","")
+    def stage(label):
+        if token:
+            with lock:
+                if len(stages)>100: stages.pop(next(iter(stages)))
+                stages[token]=label
+    result=ask(ids,q,x["mode"],x["verify"],context,focus,model=x.get("model",MODEL),stage=stage)
     with lock:
         path=DATA/"history.json"
         save(path,[result]+read(path,[])[:29])
     return jsonify(result)
+
+stages={}
+
+@app.post("/evaluate")
+def evaluate_api():
+    from evaluate import evaluate
+    with lock: return jsonify(evaluate())
+
+@app.get("/stage/<token>")
+def progress(token):
+    return jsonify(label=stages.get(token,"准备请求"))
+
+@app.get("/graph")
+def graph_api():
+    return jsonify(graph())
+
+@app.post("/research")
+def research_api():
+    x=request.get_json()
+    action=x["action"]
+    if action in ("matrix","matrix_zh"):
+        rows=matrix(x["ids"])
+        trace=[]
+        cells=[c for row in rows for c in row["cells"] if c]
+        if action=="matrix_zh" and cells:
+            zh=translate_parts([c["text"] for c in cells],x["model"],trace)
+            for cell,translation_text in zip(cells,zh):
+                cell["zh"]=translation_text
+        return jsonify(rows=rows,trace=trace)
+    args=(x["id"],x["page"],x["model"])
+    if action=="vision": return jsonify(vision(*args,x["q"][:1000]))
+    if action in ("preview","translate"): return jsonify(translation(*args,generate=action=="translate"))
+    raise ValueError("未知操作")
 
 if __name__=="__main__":
     from werkzeug.serving import make_server
@@ -78,6 +117,7 @@ if __name__=="__main__":
     if "--quiet" not in __import__("sys").argv:
         webbrowser.open(f"http://127.0.0.1:{PORT}")
     server.serve_forever()
+
 
 
 

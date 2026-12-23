@@ -6,14 +6,14 @@ qa:['这篇论文解决了什么问题？','核心方法有哪些创新？','作
 read:['从研究问题、方法、实验、局限四方面精读，区分原文和推断。','用初学者能理解的语言解释方法流程。'],
 compare:['按论文分别比较研究任务、方法和实验设置，指出哪些指标不能直接比较。'],
 search:['ablation study','Table 1','limitations']}
-function dialog(t,b){el('heading').textContent=t;el('detail').innerHTML=b;document.querySelector('dialog').showModal()}
+function dialog(t,b){document.querySelector('dialog').classList.remove('wide');el('heading').textContent=t;el('detail').innerHTML=b;document.querySelector('dialog').showModal()}
 async function api(path,body){
  const r=await fetch('/'+path,body?{method:'POST',headers:{'X-Paper':'1'},body}:{})
  if(r.status===413)throw Error('文件超出限制')
  if(!r.headers.get('content-type')?.includes('json'))throw Error('本地服务异常，请检查启动窗口')
  const data=await r.json();if(data.error)throw Error(data.error);return data
 }
-function settings(){dialog('模型设置','<b>'+esc(lib.model)+'</b><p>'+esc(lib.base)+'</p>'+(lib.key?'已读取密钥，尚未验证有效性':'未检测到密钥')+'<p>关闭启动窗口，双击项目里的「更新密钥.cmd」，粘贴 DeepSeek 密钥并回车，再双击「启动.cmd」。其他服务见 README。</p>每次研读使用 2 次调用，开启核查后共 3 次。查原文完全在本地运行。')}
+function settings(){dialog('模型设置','<b>'+esc(chosen())+'</b><p>'+esc(lib.base)+'</p>'+(lib.key?'已读取密钥，尚未验证有效性':'未检测到密钥')+'<p>关闭启动窗口，双击项目里的「更新密钥.cmd」，粘贴 DeepSeek 密钥并回车，再双击「启动.cmd」。其他服务见 README。</p>每次研读使用 2 次调用，开启核查后共 3 次。查原文完全在本地运行。')}
 function originalReport(){let d=lib.evaluation;dialog('本地检索评测',d?'<b>OCTOPUS · '+d.n+' 条检索题</b><p>指定证据页命中率 @5</p>'+d.rows.map(x=>esc(x.name)+'　'+x.hit+' / '+d.n+'　MRR@5 '+x.mrr+'　'+x.ms+' ms / 题<progress value="'+x.hit+'" max="'+d.n+'"></progress>').join('<br>')+'<p>固定题集，索引预热后计时。只测检索，不代表生成答案准确率。</p>':'请按 README 执行 evaluate.py 后刷新。')}
 function historyView(){dialog('最近 30 次研读',lib.history.map((x,i)=>'<button onclick="restore('+i+')">'+esc(x.question)+'</button>').join('')||'还没有研读记录')}
 function restore(i){if(busy)return;document.querySelector('dialog').close();let x=lib.history[i];select(x.ids[0]);show(x)}
@@ -42,7 +42,7 @@ function tab(m){
  el('check').hidden=m==='search'
  el('privacy').textContent=m==='search'?'本地检索 · 建议使用论文原文关键词':'发送问题及相关原文片段至模型服务，可能计费。'
  el('result').innerHTML='<div class="hero"><div class="star">✦</div><h2>'+({qa:'想了解论文的哪一部分？',read:'生成结构化研读笔记',compare:'比较不同论文的研究思路',search:'查找原文证据'})[m]+'</h2><p>'+(m==='search'?'点击检索结果，跳转至对应页面。':'点击下方示例填入问题，确认后发送。')+'</p></div>'+examples[m].map((s,i)=>'<button class="prompt" onclick="fillQ('+i+')"><span>↗</span>'+s+'</button>').join('')
- if(m==='qa'&&id)shortcuts();el('q').value=['read','compare'].includes(m)?examples[m][0]:''
+ if(m==='compare')el('extra').insertAdjacentHTML('beforeend','<button onclick="matrix()">生成证据对比矩阵</button>');if(m==='qa'&&id)shortcuts();el('q').value=['read','compare'].includes(m)?examples[m][0]:''
  el('q').placeholder=m==='search'?'输入关键词，Enter 检索':'输入问题，Enter 发送'
  el('send').textContent=m==='search'?'检索 ↑':'发送 ↑'
 }
@@ -65,9 +65,9 @@ async function run(){
  if(!id||!q||ids.length>3||mode==='compare'&&ids.length<2)return dialog('请检查输入','请选择论文并输入问题。对比需要 2–3 篇论文。')
  const scope={...pending};busy=true;el('send').disabled=true
  el('result').innerHTML='<p>'+(mode==='search'?'正在检索…':'正在研读，请稍候…')+'</p><progress></progress>'
- try{const x=await api('task',new Blob([JSON.stringify({ids,q,mode,...scope,verify:el('verify').checked})],{type:'application/json'}));resetScope();show(x);if(x.answer){lib.history.unshift(x);lib.history.length=Math.min(lib.history.length,30)}}
+ const token=crypto.randomUUID();const timer=watch(token);try{const x=await api('task',new Blob([JSON.stringify({ids,q,mode,model:chosen(),token,...scope,verify:el('verify').checked})],{type:'application/json'}));resetScope();show(x);if(x.answer){lib.history.unshift(x);lib.history.length=Math.min(lib.history.length,30)}}
  catch(e){el('result').textContent=e.message}
- finally{busy=false;el('send').disabled=false}
+ finally{clearInterval(timer);busy=false;el('send').disabled=false}
 }
 el('q').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();run()}}
 el('filter').oninput=list
@@ -80,7 +80,7 @@ el('file').onchange=async e=>{
  }
  busy=false;e.target.value='';el('filter').value='';await init(uid||id);if(errors.length)dialog('未导入',esc(errors.join(' / ')))
 }
-async function init(uid){lib=await api('library');el('setting').textContent=lib.model+'　⚙';select(uid||lib.items.find(i=>i.id===localStorage.getItem('current'))?.id||lib.items[0]?.id)}
+async function init(uid){lib=await api('library');initModels();select(uid||lib.items.find(i=>i.id===localStorage.getItem('current'))?.id||lib.items[0]?.id)}
 init().catch(e=>dialog('加载失败',esc(e.message)))
 
 
