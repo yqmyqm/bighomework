@@ -1,13 +1,14 @@
 import threading, webbrowser
 from flask import Flask, request, send_file, jsonify, abort
 from engine import *
+PORT=int(os.getenv("PAPER_PORT","18248"))
 app=Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"]=42*1024**2
 lock=threading.Lock()
 
 @app.before_request
 def local():
-    if request.host not in ("127.0.0.1:18236","localhost:18236","localhost"): abort(403)
+    if request.host not in (f"127.0.0.1:{PORT}",f"localhost:{PORT}","localhost"): abort(403)
     if request.method=="POST" and request.headers.get("X-Paper")!="1": abort(403)
 
 @app.errorhandler(ValueError)
@@ -73,8 +74,10 @@ def task():
 
 if __name__=="__main__":
     from werkzeug.serving import make_server
-    server=make_server("127.0.0.1",18236,app,threaded=True)
+    server=make_server("127.0.0.1",PORT,app,threaded=True)
     if "--quiet" not in __import__("sys").argv:
-        webbrowser.open("http://127.0.0.1:18236")
+        webbrowser.open(f"http://127.0.0.1:{PORT}")
     server.serve_forever()
+
+
 

@@ -14,7 +14,7 @@ async function api(path,body){
  const data=await r.json();if(data.error)throw Error(data.error);return data
 }
 function settings(){dialog('模型设置','<b>'+esc(lib.model)+'</b><p>'+esc(lib.base)+'</p>'+(lib.key?'已读取密钥，尚未验证有效性':'未检测到密钥')+'<p>关闭启动窗口，双击项目里的「更新密钥.cmd」，粘贴 DeepSeek 密钥并回车，再双击「启动.cmd」。其他服务见 README。</p>每次研读使用 2 次调用，开启核查后共 3 次。查原文完全在本地运行。')}
-function report(){let d=lib.evaluation;dialog('本地检索评测',d?'<b>OCTOPUS · '+d.n+' 条检索题</b><p>指定证据页命中率 @5</p>'+d.rows.map(x=>esc(x.name)+'　'+x.hit+' / '+d.n+'　MRR@5 '+x.mrr+'　'+x.ms+' ms / 题<progress value="'+x.hit+'" max="'+d.n+'"></progress>').join('<br>')+'<p>固定题集，索引预热后计时。只测检索，不代表生成答案准确率。</p>':'请按 README 执行 evaluate.py 后刷新。')}
+function originalReport(){let d=lib.evaluation;dialog('本地检索评测',d?'<b>OCTOPUS · '+d.n+' 条检索题</b><p>指定证据页命中率 @5</p>'+d.rows.map(x=>esc(x.name)+'　'+x.hit+' / '+d.n+'　MRR@5 '+x.mrr+'　'+x.ms+' ms / 题<progress value="'+x.hit+'" max="'+d.n+'"></progress>').join('<br>')+'<p>固定题集，索引预热后计时。只测检索，不代表生成答案准确率。</p>':'请按 README 执行 evaluate.py 后刷新。')}
 function historyView(){dialog('最近 30 次研读',lib.history.map((x,i)=>'<button onclick="restore('+i+')">'+esc(x.question)+'</button>').join('')||'还没有研读记录')}
 function restore(i){if(busy)return;document.querySelector('dialog').close();let x=lib.history[i];select(x.ids[0]);show(x)}
 function current(){return lib.items.find(x=>x.id===id)}
@@ -24,25 +24,25 @@ function list(){
 }
 function select(uid,keep=false){
  if(busy)return
- id=uid;list();go(1);if(!keep)tab(mode)
+ id=uid;list();go(Number(localStorage.getItem("page:"+id))||1);navigation();if(!keep)tab(mode)
 }
 function go(n){
  if(!id)return
  pg=Math.min(current().pages,Math.max(1,Math.floor(n)||1))
  el('page').value=pg;el('total').textContent='/ '+current().pages
  el('sheet').src='/page/'+id+'/'+pg;el('sheet').hidden=false;el('empty').hidden=true
- el('pdf').href='/pdf/'+id+'#page='+pg;el('canvas').scrollTop=0
+ el('pdf').href='/pdf/'+id+'#page='+pg;el('canvas').scrollTop=0;pageChanged()
 }
 function zoom(d){z=d?Math.max(50,Math.min(250,z+d)):100;el('zoom').textContent=z+'%';el('sheet').style.width=z+'%'}
 function tab(m){
  if(busy)return
- mode=m
+ resetScope();mode=m
  el('tabs').innerHTML=Object.entries(modes).map(([k,v])=>'<button class="'+(k===m?'active':'')+'" onclick="tab(\''+k+'\')">'+v+'</button>').join('')
  el('extra').innerHTML=m==='compare'?'选择另外 1–2 篇论文'+lib.items.filter(x=>x.id!==id).map(x=>'<label><input type="checkbox" value="'+x.id+'">'+esc(x.title)+'</label>').join(''):''
  el('check').hidden=m==='search'
  el('privacy').textContent=m==='search'?'本地检索 · 建议使用论文原文关键词':'发送问题及相关原文片段至模型服务，可能计费。'
  el('result').innerHTML='<div class="hero"><div class="star">✦</div><h2>'+({qa:'想了解论文的哪一部分？',read:'生成结构化研读笔记',compare:'比较不同论文的研究思路',search:'查找原文证据'})[m]+'</h2><p>'+(m==='search'?'点击检索结果，跳转至对应页面。':'点击下方示例填入问题，确认后发送。')+'</p></div>'+examples[m].map((s,i)=>'<button class="prompt" onclick="fillQ('+i+')"><span>↗</span>'+s+'</button>').join('')
- el('q').value=['read','compare'].includes(m)?examples[m][0]:''
+ if(m==='qa'&&id)shortcuts();el('q').value=['read','compare'].includes(m)?examples[m][0]:''
  el('q').placeholder=m==='search'?'输入关键词，Enter 检索':'输入问题，Enter 发送'
  el('send').textContent=m==='search'?'检索 ↑':'发送 ↑'
 }
@@ -50,17 +50,22 @@ function fillQ(i){el('q').value=examples[mode][i];el('q').focus()}
 function jump(i){let x=refs[i];select(x.id,true);go(x.page)}
 function show(x){
  refs=x.refs
- let html=x.answer?'<b>'+esc(x.question)+'</b><p>'+x.trace.map(t=>esc(t.role)+' ✓').join(' → ')+'<br>'+x.seconds+' 秒 · '+x.trace.reduce((a,t)=>a+t.tokens,0)+' tokens</p><div class="answer">'+esc(x.answer).replace(/\[(\d+)\]/g,(_,i)=>'<button class="cite" onclick="jump('+(i-1)+')">['+i+']</button>')+'</div>':''
+ last=x;let html=x.answer?'<b>'+esc(x.question)+'</b><p>'+x.trace.map(t=>esc(t.role)+' ✓').join(' → ')+'<br>'+x.seconds+' 秒 · '+x.trace.reduce((a,t)=>a+t.tokens,0)+' tokens</p><div class="answer">'+esc(x.answer).replace(/\[(\d+)\]/g,(_,i)=>'<button class="cite" onclick="jump('+(i-1)+')">['+i+']</button>')+'</div>':''
  el('result').innerHTML=html+'<h3>原文证据 · '+refs.length+'</h3>'+refs.map((r,i)=>'<button class="snippet" onclick="jump('+i+')"><b>['+(i+1)+'] '+esc(lib.items.find(a=>a.id===r.id).title)+' · 第 '+r.page+' 页 ↗</b>'+esc(r.text.slice(0,190))+'…</button>').join('')
  el('result').scrollTop=0
+ if(x.answer){
+ el('result').insertAdjacentHTML('afterbegin',summary(x))
+ el('result').querySelector('.answer').insertAdjacentHTML('afterend','<div class="actions"><button onclick="follow()">继续追问</button><button onclick="clip()">存为笔记</button><button onclick="exportAnswer()">导出 MD</button></div>')
+ }
+ 
 }
 async function run(){
  if(busy)return
  const q=el('q').value.trim(),ids=[id,...Array.from(document.querySelectorAll('#extra input:checked'),x=>x.value)]
  if(!id||!q||ids.length>3||mode==='compare'&&ids.length<2)return dialog('请检查输入','请选择论文并输入问题。对比需要 2–3 篇论文。')
- busy=true;el('send').disabled=true
+ const scope={...pending};busy=true;el('send').disabled=true
  el('result').innerHTML='<p>'+(mode==='search'?'正在检索…':'正在研读，请稍候…')+'</p><progress></progress>'
- try{const x=await api('task',new Blob([JSON.stringify({ids,q,mode,verify:el('verify').checked})],{type:'application/json'}));show(x);if(x.answer)lib.history.unshift(x)}
+ try{const x=await api('task',new Blob([JSON.stringify({ids,q,mode,...scope,verify:el('verify').checked})],{type:'application/json'}));resetScope();show(x);if(x.answer){lib.history.unshift(x);lib.history.length=Math.min(lib.history.length,30)}}
  catch(e){el('result').textContent=e.message}
  finally{busy=false;el('send').disabled=false}
 }
@@ -75,6 +80,7 @@ el('file').onchange=async e=>{
  }
  busy=false;e.target.value='';el('filter').value='';await init(uid||id);if(errors.length)dialog('未导入',esc(errors.join(' / ')))
 }
-async function init(uid){lib=await api('library');el('setting').textContent=lib.model+'　⚙';select(uid||lib.items[0]?.id)}
+async function init(uid){lib=await api('library');el('setting').textContent=lib.model+'　⚙';select(uid||lib.items.find(i=>i.id===localStorage.getItem('current'))?.id||lib.items[0]?.id)}
 init().catch(e=>dialog('加载失败',esc(e.message)))
+
 

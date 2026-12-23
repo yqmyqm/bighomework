@@ -6,3 +6,25 @@ h2{font-size:21px;margin:8px 0}p{color:#626b86}.hero{margin:9% 0 24px}.star{back
 @media(max-width:690px){main{display:block;height:auto}header{padding:8px;gap:4px}header button{font-size:12px;padding:5px}header span{display:none}section{height:55vh}article{height:85vh}}
 section{min-height:0}#canvas{min-height:0}#bottom,.toolbar{flex-shrink:0}
 @media(min-width:951px){main{grid-template-rows:minmax(0,1fr)}}
+header{height:60px;background:#fafaff}main{height:calc(100dvh - 60px)}aside{background:#f7f8fd}#list{flex:1;min-height:86px}#navigator{overflow:auto;max-height:45%}
+#readerbar,.actions{display:flex;gap:6px;flex-wrap:wrap;padding:6px 0;justify-content:space-between}
+#readerbar{background:#f9faff;padding:6px 13px}
+#readerbar button,.actions button,.pageTag,#scope button{font-size:12px;padding:5px 9px;color:#5347cb;background:#eeecff;border:0}
+#readerbar button:hover,.actions button:hover{background:#dbd7ff}
+#track{height:3px;background:#e4e7f6}#track i{display:block;height:100%;background:#7866ec}
+#transcript{background:white;border-radius:6px;padding:30px;text-align:left;font-size:16px;line-height:2;overflow-wrap:anywhere}
+.eyebrow{color:#727996;font-size:12px;margin:18px 0 8px;letter-spacing:1px}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tools button{background:linear-gradient(130deg,#f2f1ff,#fafaff);color:#4d41bb;text-align:left;font-weight:600}
+.tools small{display:block;font-weight:400;margin-top:4px}
+.navlink{display:flex;width:100%;justify-content:space-between;align-items:center;background:transparent;border:0;padding:8px 4px}
+.navlink b{font-size:12px;color:var(--violet);background:#edebff;padding:1px 8px;border-radius:10px}
+.pageTag{margin:2px}.hero{margin:5% 0 16px}.hero h2{font-size:19px}.hero p{margin:4px 0}
+.prompt{padding:10px 12px}.actions button{flex:1;text-align:center!important;width:auto!important}
+#memo{height:36vh;border:1px solid #ccc6f2;padding:12px;margin-bottom:12px}
+.note,.rank{border-top:1px solid var(--line);padding:12px 0}.rank b{color:var(--violet)}
+details{padding:10px 12px;background:#f5f4ff;border-radius:10px;margin:0 0 12px;font-size:13px}
+summary{color:var(--violet);cursor:pointer}#scope button{margin:4px 0}
+@media(max-width:950px){#navigator{display:none}}
+@media(max-width:690px){header{height:auto;flex-wrap:wrap}main{height:auto}}
+.hero{margin:4px 0 12px}.tools button{padding:6px 10px}
