@@ -33,7 +33,7 @@ function go(n){
  el('sheet').src='/page/'+id+'/'+pg;el('sheet').hidden=false;el('empty').hidden=true
  el('pdf').href='/pdf/'+id+'#page='+pg;el('canvas').scrollTop=0;pageChanged()
 }
-function zoom(d){z=d?Math.max(50,Math.min(250,z+d)):100;el('zoom').textContent=z+'%';el('sheet').style.width=z+'%'}
+function zoom(d){z=d?Math.max(50,Math.min(250,z+d)):100;el('zoom').textContent=z+'%';el('paperFrame').style.width=z+'%'}
 function tab(m){
  if(busy)return
  resetScope();mode=m

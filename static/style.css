@@ -46,3 +46,14 @@ td button{border:0;font-size:13px}td b{color:#5347cb}
 @media(max-width:1100px){header{gap:4px;padding:6px;flex-wrap:wrap;height:auto}header button,select{padding:5px;font-size:12px}.muted{display:none}}
 @media(max-width:690px){section{height:68vh}}
 .dualHead{flex-wrap:wrap}.chinese .en{display:none}#parallel .en,#parallel .zh{font-size:var(--reading,16px)}
+#paperFrame{position:relative;width:100%;line-height:0}
+#sheet:not([hidden]){display:block}
+#hotspots{position:absolute;inset:0;overflow:hidden}
+#hotspots i{position:absolute;cursor:help}
+#hotspots .lit{background:#6755ff26;border-bottom:1px solid #7365fa;border-radius:2px}
+#hoverbar:not([hidden]){display:flex;align-items:center;gap:8px;padding:6px 12px;flex-wrap:wrap;background:#fff}
+#hoverbar label{font-weight:600;color:#5145b8}
+#hoverbar button{font-size:12px;padding:3px 6px;color:#5145b8}
+#hoverState{font-size:12px;color:#727a93;flex:1}
+#hoverTip{position:fixed;z-index:50;pointer-events:none;width:min(420px,90vw);font-size:16px;line-height:1.75;color:#242343;padding:10px 16px 14px;background:#fff;border:1px solid #c8c2fe;border-top:3px solid #6154e8;border-radius:12px;box-shadow:0 8px 34px #241f5933;overflow-wrap:anywhere}
+#hoverTip small{display:block;font-size:11px;color:#6253dc;margin-bottom:4px}

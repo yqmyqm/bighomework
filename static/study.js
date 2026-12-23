@@ -47,6 +47,7 @@ function outlineView(){
 }
 function plain(){if(id){dual=false;textMode=!textMode;pageChanged()}}
 async function pageChanged(){
+ refreshHover()
  localStorage.setItem('current',id);localStorage.setItem('page:'+id,pg)
  document.querySelector('#track i').style.width=(100*pg/current().pages)+'%'
  el('sheet').hidden=textMode;el('transcript').hidden=!textMode

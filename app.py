@@ -1,6 +1,7 @@
 import threading, webbrowser
 from flask import Flask, request, send_file, jsonify, abort
 from research import *
+import hover
 PORT=int(os.getenv("PAPER_PORT","18248"))
 app=Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"]=42*1024**2
@@ -20,12 +21,27 @@ def home(): return app.send_static_file("index.html")
 @app.get("/library")
 def library():
     files=sorted(DATA.glob("????????????????????.json"),key=lambda f:-f.stat().st_mtime)
-    return jsonify(items=[read(f)["meta"] for f in files],model=MODEL,models=MODELS,key=bool(KEY),base=BASE,history=read(DATA/"history.json",[]),evaluation=read(DATA/"results.json"))
+    return jsonify(hoverVersion=1,items=[read(f)["meta"] for f in files],model=MODEL,models=MODELS,key=bool(KEY),base=BASE,history=read(DATA/"history.json",[]),evaluation=read(DATA/"results.json"))
 
 @app.post("/upload")
 def upload():
     f=request.files["pdf"]
-    with lock: return jsonify(ingest(f.filename,f.read()))
+    with lock: meta=ingest(f.filename,f.read())
+    hover.schedule(meta["id"])
+    return jsonify(meta)
+
+@app.get("/layout/<uid>/<int:num>")
+def sentence_layout(uid,num):
+    return jsonify(hover.layout(uid,num))
+
+@app.get("/ocr/<uid>/<int:num>")
+def ocr_labels(uid,num):
+    return jsonify(items=hover.recognize(uid,num))
+
+@app.post("/sentence")
+def sentence_api():
+    data=request.get_json()
+    return jsonify(hover.translate(data["id"],data["page"],data["index"],data["model"],data.get("allow") is True))
 
 @app.get("/page/<uid>/<int:num>")
 def page(uid,num):
@@ -137,7 +153,7 @@ def start():
                 raise ValueError()
         except (httpx.HTTPError,ValueError):
             raise SystemExit(f"端口 {PORT} 已占用，请检查启动窗口或设置 PAPER_PORT。")
-        if not data.get("models"):
+        if not data.get("hoverVersion"):
             raise SystemExit("旧版 PaperMind 正在运行。请关闭旧版窗口后重新启动。")
         print("PaperMind 已在运行，复用现有服务。",url)
         if not quiet: webbrowser.open(url)

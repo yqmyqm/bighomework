@@ -10,7 +10,7 @@ function initModels(){
  el('model').value=lib.models.includes(prev)?prev:lib.models.includes(lib.model)?lib.model:lib.models[0]
  el('setting').textContent='⚙ 设置'
 }
-function switchModel(){localStorage.setItem('pm.model',chosen());if(dual)showDual()}
+function switchModel(){clearTip();localStorage.setItem('pm.model',chosen());if(dual)showDual()}
 const sendJSON=(url,x)=>api(url,new Blob([JSON.stringify(x)],{type:'application/json'}))
 const research=(action,x={})=>sendJSON('research',{action,id,page:pg,model:chosen(),...x})
 function wide(t,b){dialog(t,b);document.querySelector('dialog').classList.add('wide')}
