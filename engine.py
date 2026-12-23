@@ -83,7 +83,33 @@ def search(uid,q,hybrid=False,k=5):
             if values[i]>0: fused[i]+=1/(60+rank)
     return [chunks[i] for i,_ in fused.most_common(k)]
 
-def ask(ids,q,mode="qa",verify=True):
+
+def captions(text):
+    # A colon or dot after the number distinguishes captions from most prose references.
+    for m in re.finditer(r"(?i)(table|fig(?:ure)?\.?|表|图)\s*(\d+)\s*[:：.．](?!\d)", text):
+        yield ("表" if m[1].lower() in ("table","表") else "图")+m[2],m.start()
+
+@lru_cache(24)
+def outline(uid):
+    result=[]
+    for p,text in enumerate(paper(uid)["pages"],1):
+        for label,start in captions(text):
+            if any(r["label"]==label and r["page"]==p for r in result): continue
+            result.append(dict(label=label,page=p,excerpt=text[start:start+95]))
+    return result
+
+def retrieve(uid,q,k=5):
+    labels=set()
+    for name,num in re.findall(r"(?i)(table|fig(?:ure)?\.?|图|表)\s*(\d+)(?!\d)",q):
+        labels.add(("表" if name.lower() in ("table","表") else "图")+num)
+    direct=[]
+    if labels:
+        for chunk in index(uid)[0]:
+            if any(name in labels for name,_ in captions(chunk["text"])):
+                direct.append(chunk)
+    return (direct+[c for c in search(uid,q,k=k) if c not in direct])[:k]
+
+def ask(ids,q,mode="qa",verify=True,context=None,focus=None):
     if not KEY: raise ValueError("未检测到 API Key，请按 README 设置环境变量后重启")
     start=time.monotonic()
     trace=[]
@@ -100,17 +126,29 @@ def ask(ids,q,mode="qa",verify=True):
             trace.append(dict(role=role,tokens=data.get("usage",{}).get("total_tokens"),model=data.get("model",MODEL)))
             return answer
         except httpx.HTTPError: raise ValueError("无法连接模型服务，请检查网络后重试")
-    keys=call("检索规划","输出适合检索英文科研论文的英文关键词，保留专名、表号、数字，不回答问题，最多30个词。",q,150)
+    query=dict(question=q)
+    if context:
+        query["previous"]=context
+    keys=call("检索规划","输出适合检索英文科研论文的英文关键词，保留专名、表号、数字，不回答问题，最多30个词。",query,150)
     refs=[]
     for n,uid in enumerate(ids,1):
-        docs=search(uid,q+" "+keys,k=6 if len(ids)==1 else 3)
-        if mode!="qa":
+        docs=retrieve(uid,q+" "+keys,k=6 if len(ids)==1 else 3)
+        if focus:
+            docs=[c for c in index(uid)[0] if c["page"]==focus][:8]
+        elif mode=="read":
+            # Diversify the evidence across method, experiments and limitations.
+            for topic in ["method framework approach", "results experiments dataset", "limitations conclusion"]:
+                for hit in search(uid,topic,k=3):
+                    if hit not in docs:
+                        docs.insert(0,hit)
+                        break
+        if mode!="qa" and not focus:
             front=index(uid)[0][0]
-            docs=[front]+[x for x in docs if x!=front][:4]
+            docs=[front]+[x for x in docs if x!=front][:7]
         if not docs: raise ValueError("未找到相关片段，请换用原文术语")
         refs.extend(dict(c,doc=n) for c in docs)
-    packet=dict(question=q,evidence={f"[{i}]":dict(paper=c["doc"],page=c["page"],text=c["text"]) for i,c in enumerate(refs,1)})
-    rule="用中文纯文本、短段落回答，每个事实后单独标证据编号如 [1] [2]，不要用页码代替编号。仅依据证据，信息缺失写证据不足。按论文1、论文2等区分来源。"
+    packet=dict(**query,evidence={f"[{i}]":dict(paper=c["doc"],page=c["page"],text=c["text"]) for i,c in enumerate(refs,1)})
+    rule="上轮对话仅用于消解指代，不得作为证据。用中文纯文本、短段落回答，每个事实后单独标证据编号如 [1] [2]，不要用页码代替编号。仅依据证据，信息缺失写证据不足。按论文1、论文2等区分来源。"
     draft=call("论文研读",rule,packet,1600)
     if verify:
         draft=call("证据核查","逐句核对草稿、数据和证据编号，修正错误，删除无依据的结论。只输出修订后的回答。"+rule,dict(packet,draft=draft),1800)
@@ -118,6 +156,7 @@ def ask(ids,q,mode="qa",verify=True):
         raise ValueError("模型引用越界，请重新提问")
     if not re.search(r"\[\d+\]",draft) and "证据不足" not in draft:
         raise ValueError("模型未给出处，已拦截，请换个问法")
-    return dict(answer=draft,refs=refs,trace=trace,keys=keys,seconds=round(time.monotonic()-start,1),question=q,ids=ids)
+    return dict(mode=mode,focus=focus,previous=context and context["question"],answer=draft,refs=refs,trace=trace,keys=keys,seconds=round(time.monotonic()-start,1),question=q,ids=ids)
+
 
 

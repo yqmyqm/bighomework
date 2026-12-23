@@ -38,6 +38,16 @@ def pdf(uid):
     paper(uid)
     return send_file(DATA/(uid+".pdf"))
 
+@app.get("/outline/<uid>")
+def contents(uid):
+    return jsonify(outline(uid))
+
+@app.get("/text/<uid>/<int:num>")
+def text_page(uid,num):
+    pages=paper(uid)["pages"]
+    if not 1<=num<=len(pages): abort(404)
+    return jsonify(text=pages[num-1])
+
 @app.post("/task")
 def task():
     x=request.get_json()
@@ -46,8 +56,16 @@ def task():
     for uid in ids: paper(uid)
     q=x["q"].strip()
     if not 1<=len(q)<=1200: raise ValueError("问题限 1 至 1200 字")
-    if x["mode"]=="search": return jsonify(refs=search(ids[0],q))
-    result=ask(ids,q,x["mode"],x["verify"])
+    if x["mode"]=="search": return jsonify(refs=retrieve(ids[0],q))
+    focus=x.get("focus")
+    context=None
+    if focus is not None and (len(ids)!=1 or type(focus)!=int or not 1<=focus<=paper(ids[0])["meta"]["pages"]):
+        raise ValueError("当前页无效")
+    if x.get("previous"):
+        match=next((h for h in read(DATA/"history.json",[]) if h["ids"]==ids and h["question"]==x["previous"] and h["answer"]==x.get("answer")),None)
+        if not match: raise ValueError("找不到关联记录，请重新选择历史回答")
+        context=dict(question=match["question"],answer=match["answer"][:1600])
+    result=ask(ids,q,x["mode"],x["verify"],context,focus)
     with lock:
         path=DATA/"history.json"
         save(path,[result]+read(path,[])[:29])
