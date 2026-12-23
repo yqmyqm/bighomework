@@ -1,0 +1,62 @@
+import threading, webbrowser
+from flask import Flask, request, send_file, jsonify, abort
+from engine import *
+app=Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"]=42*1024**2
+lock=threading.Lock()
+
+@app.before_request
+def local():
+    if request.host not in ("127.0.0.1:18236","localhost:18236","localhost"): abort(403)
+    if request.method=="POST" and request.headers.get("X-Paper")!="1": abort(403)
+
+@app.errorhandler(ValueError)
+def bad(e): return jsonify(error=str(e)),400
+
+@app.get("/")
+def home(): return app.send_static_file("index.html")
+
+@app.get("/library")
+def library():
+    files=sorted(DATA.glob("????????????????????.json"),key=lambda f:-f.stat().st_mtime)
+    return jsonify(items=[read(f)["meta"] for f in files],model=MODEL,key=bool(KEY),base=BASE,history=read(DATA/"history.json",[]),evaluation=read(DATA/"results.json"))
+
+@app.post("/upload")
+def upload():
+    f=request.files["pdf"]
+    with lock: return jsonify(ingest(f.filename,f.read()))
+
+@app.get("/page/<uid>/<int:num>")
+def page(uid,num):
+    if not 1<=num<=paper(uid)["meta"]["pages"]: abort(404)
+    with lock, pymupdf.open(DATA/(uid+".pdf")) as d:
+        p=d[num-1]
+        return p.get_pixmap(matrix=pymupdf.Matrix(1600/max(p.rect),1600/max(p.rect))).tobytes("png"),200,{"Content-Type":"image/png"}
+
+@app.get("/pdf/<uid>")
+def pdf(uid):
+    paper(uid)
+    return send_file(DATA/(uid+".pdf"))
+
+@app.post("/task")
+def task():
+    x=request.get_json()
+    ids=x["ids"]
+    if not 1<=len(ids)<=3 or len(set(ids))!=len(ids): raise ValueError("请选择 1 至 3 篇论文")
+    for uid in ids: paper(uid)
+    q=x["q"].strip()
+    if not 1<=len(q)<=1200: raise ValueError("问题限 1 至 1200 字")
+    if x["mode"]=="search": return jsonify(refs=search(ids[0],q))
+    result=ask(ids,q,x["mode"],x["verify"])
+    with lock:
+        path=DATA/"history.json"
+        save(path,[result]+read(path,[])[:29])
+    return jsonify(result)
+
+if __name__=="__main__":
+    from werkzeug.serving import make_server
+    server=make_server("127.0.0.1",18236,app,threaded=True)
+    if "--quiet" not in __import__("sys").argv:
+        webbrowser.open("http://127.0.0.1:18236")
+    server.serve_forever()
+

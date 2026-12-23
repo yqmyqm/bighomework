@@ -1,0 +1,12 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PaperMind · 科研智读</title>
+<link rel="stylesheet" href="/static/style.css">
+<header><strong><svg width="34" height="34" viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#6357ee"/><path d="M8 9l9 4v15l-9-4zm20 0-9 4v15l9-4z" fill="white"/><path d="M18 5l4 3-4 3-4-3z" fill="#cbcaff"/></svg>PaperMind</strong><span class="muted">科研智读</span><b class="space"></b><button onclick="report()">检索评测</button><button id="setting" onclick="settings()">模型设置</button></header>
+<main><aside><div class="bar"><b>我的文库</b><small id="count"></small></div>
+<button class="primary" onclick="el('file').click()">＋　导入 PDF</button><input id="file" hidden multiple type="file" accept=".pdf">
+<input id="filter" placeholder="搜索论文标题…"><div id="list"></div><small>保存在本机 · 每篇最多 40 MB</small></aside>
+<section><div class="toolbar"><button onclick="go(pg-1)">‹</button><input id="page" type="number" min="1" onchange="go(+this.value)"><small id="total"></small><button onclick="go(pg+1)">›</button><b class="space"></b><button onclick="zoom(-15)">−</button><button id="zoom" onclick="zoom(0)">100%</button><button onclick="zoom(15)">＋</button><a id="pdf" target="_blank">打开原文 ↗</a></div>
+<div id="canvas"><img hidden id="sheet"><p id="empty">导入一篇可复制文字的 PDF 开始阅读</p></div></section>
+<article><div class="bar"><b class="purple">✦　研读助手</b><button onclick="historyView()">历史记录</button></div>
+<div id="tabs"></div><div id="result"></div>
+<div id="bottom"><div id="extra"></div><div id="box"><textarea id="q" placeholder="输入问题，Enter 发送"></textarea><div class="bar"><label id="check"><input id="verify" type="checkbox" checked> 证据核查</label><small id="hint"></small><button class="primary" id="send" onclick="run()">发送 ↑</button></div></div><small id="privacy"></small></div></article></main>
+<dialog><div class="bar"><b id="heading"></b><button onclick="document.querySelector('dialog').close()">✕</button></div><div id="detail"></div></dialog><script src="/static/main.js"></script></html>
