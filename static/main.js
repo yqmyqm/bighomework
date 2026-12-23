@@ -4,7 +4,7 @@ const modes={qa:'问答',read:'精读',compare:'对比',search:'查原文'}
 const examples={
 qa:['这篇论文解决了什么问题？','核心方法有哪些创新？','作者如何验证各模块的作用？'],
 read:['从研究问题、方法、实验、局限四方面精读，区分原文和推断。','用初学者能理解的语言解释方法流程。'],
-compare:['按论文分别比较研究任务、方法和实验设置，指出哪些指标不能直接比较。'],
+compare:['这些论文解决的问题有哪些关联？逐篇比较创新和不同点，判断能否把创新点迁移到同一个研究问题，并设计一套可验证的融合方案。'],
 search:['ablation study','Table 1','limitations']}
 function dialog(t,b){document.querySelector('dialog').classList.remove('wide');el('heading').textContent=t;el('detail').innerHTML=b;document.querySelector('dialog').showModal()}
 async function api(path,body){
@@ -36,15 +36,16 @@ function go(n){
 function zoom(d){z=d?Math.max(50,Math.min(250,z+d)):100;el('zoom').textContent=z+'%';el('paperFrame').style.width=z+'%'}
 function tab(m){
  if(busy)return
- resetScope();mode=m
+ clearImage();resetScope();mode=m
  el('tabs').innerHTML=Object.entries(modes).map(([k,v])=>'<button class="'+(k===m?'active':'')+'" onclick="tab(\''+k+'\')">'+v+'</button>').join('')
- el('extra').innerHTML=m==='compare'?'选择另外 1–2 篇论文'+lib.items.filter(x=>x.id!==id).map(x=>'<label><input type="checkbox" value="'+x.id+'">'+esc(x.title)+'</label>').join(''):''
+ el('extra').innerHTML=m==='compare'?'当前论文已选，再勾选 1–9 篇'+lib.items.filter(x=>x.id!==id).map(x=>'<label><input type="checkbox" value="'+x.id+'">'+esc(x.title)+'</label>').join(''):''
  el('check').hidden=m==='search'
  el('privacy').textContent=m==='search'?'本地检索 · 建议使用论文原文关键词':'发送问题及相关原文片段至模型服务，可能计费。'
- el('result').innerHTML='<div class="hero"><div class="star">✦</div><h2>'+({qa:'想了解论文的哪一部分？',read:'生成结构化研读笔记',compare:'比较不同论文的研究思路',search:'查找原文证据'})[m]+'</h2><p>'+(m==='search'?'点击检索结果，跳转至对应页面。':'点击下方示例填入问题，确认后发送。')+'</p></div>'+examples[m].map((s,i)=>'<button class="prompt" onclick="fillQ('+i+')"><span>↗</span>'+s+'</button>').join('')
- if(m==='compare')el('extra').insertAdjacentHTML('beforeend','<button onclick="matrix()">生成证据对比矩阵</button>');if(m==='qa'&&id)shortcuts();el('q').value=['read','compare'].includes(m)?examples[m][0]:''
- el('q').placeholder=m==='search'?'输入关键词，Enter 检索':'输入问题，Enter 发送'
- el('send').textContent=m==='search'?'检索 ↑':'发送 ↑'
+ el('result').innerHTML='<div class="hero"><div class="star">✦</div><h2>'+({qa:'想了解论文的哪一部分？',read:'生成结构化研读笔记',compare:'比较创新点与融合思路',search:'查找原文证据'})[m]+'</h2><p>'+(m==='search'?'点击检索结果，跳转至对应页面。':'点击下方示例填入问题，确认后发送。')+'</p></div>'+examples[m].map((s,i)=>'<button class="prompt" onclick="fillQ('+i+')"><span>↗</span>'+s+'</button>').join('')
+ if(m==='compare')el('extra').insertAdjacentHTML('beforeend','<button onclick="matrix()">本地对比 · 查看创新与差异证据</button>');if(m==='qa'&&id)shortcuts();el('q').value=['read','compare'].includes(m)?examples[m][0]:''
+ el('q').placeholder=m==='search'?'输入关键词，Enter 检索':m==='qa'?'输入问题或 Ctrl + V 粘贴图片':'输入问题，Enter 发送'
+ el('send').textContent=m==='search'?'检索 ↑':m==='compare'?'分析与融合 ↑':'发送 ↑'
+ if(m==='compare')el('privacy').textContent='发送各篇相关片段至模型。勾选越多，费用越高。研究设想需验证。'
 }
 function fillQ(i){el('q').value=examples[mode][i];el('q').focus()}
 function jump(i){let x=refs[i];select(x.id,true);go(x.page)}
@@ -61,8 +62,9 @@ function show(x){
 }
 async function run(){
  if(busy)return
+ if(mode==='qa'&&pictureData)return askPicture()
  const q=el('q').value.trim(),ids=[id,...Array.from(document.querySelectorAll('#extra input:checked'),x=>x.value)]
- if(!id||!q||ids.length>3||mode==='compare'&&ids.length<2)return dialog('请检查输入','请选择论文并输入问题。对比需要 2–3 篇论文。')
+ if(!id||!q||ids.length>10||mode==='compare'&&ids.length<2)return dialog('请检查输入','请选择论文并输入问题。对比需要 2–10 篇论文。')
  const scope={...pending};busy=true;el('send').disabled=true
  el('result').innerHTML='<p>'+(mode==='search'?'正在检索…':'正在研读，请稍候…')+'</p><progress></progress>'
  const token=crypto.randomUUID();const timer=watch(token);try{const x=await api('task',new Blob([JSON.stringify({ids,q,mode,model:chosen(),token,...scope,verify:el('verify').checked})],{type:'application/json'}));resetScope();show(x);if(x.answer){lib.history.unshift(x);lib.history.length=Math.min(lib.history.length,30)}}

@@ -28,7 +28,7 @@ function target(hit){
   return
  }
  hoverTimer=setTimeout(async()=>{
-  if(activeHit!==hit||document.hidden||document.querySelector('dialog[open]'))return
+  if(!getSelection().isCollapsed||activeHit!==hit||document.hidden||document.querySelector('dialog[open]'))return
   const model=chosen(),key=[id,pg,index,model].join('/')
   tip(hit,'正在翻译…',model)
   try{
@@ -58,19 +58,21 @@ function addHits(items){
 async function refreshHover(){
  clearTip()
  const version=++layoutSerial
- pageItems=[];layer.replaceChildren()
+ pageItems=[];layer.replaceChildren();wordLayer.replaceChildren();hideSelection()
  allowPage=false;unlock.hidden=ocrBtn.hidden=true
  hoverEl('hoverbar').hidden=dual||textMode
  hoverEl('paperFrame').hidden=dual||textMode
  layer.hidden=!hoverOn.checked
  if(dual||textMode||!id)return
- if(!hoverOn.checked){hoverState.textContent='停留 0.7 秒翻译单句 · 按量计费';return}
+
  if(!lib.hoverVersion){hoverState.textContent='请关闭旧版启动窗口并重新启动';return}
  hoverState.textContent='正在定位原文…'
  try{
   const data=await api('layout/'+id+'/'+pg)
   if(version!==layoutSerial)return
   addHits(data.items)
+  renderWords(data.words||[])
+  if(!hoverOn.checked){hoverState.textContent='拖动选取文字，复制或问 AI · 开启悬停按量计费';return}
   function status(){
    const skip=[...new Set(pageItems.map(t=>t.skip).filter(Boolean))]
    unlock.hidden=!skip.length;unlock.textContent=allowPage?'恢复跳过':'本页启用'

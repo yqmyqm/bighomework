@@ -130,9 +130,17 @@ def translate(uid,num,index,model,allow=False):
     if type(index)!=int or not 0<=index<len(items): raise ValueError("请刷新页面重新定位")
     item=items[index]
     if item["skip"] and not allow: raise ValueError("已暂停该章节的翻译")
-    text=item["text"]
+    return translate_text(item["text"],model)
+
+def cache_path(text,model):
     key=hashlib.sha256((model+"\n"+text).encode()).hexdigest()
-    path=DATA/("sentence-"+key+".json")
+    return DATA/("sentence-"+key+".json")
+
+def translate_text(text,model):
+    if model not in MODELS or not isinstance(text,str) or not text.strip() or len(text)>5000:
+        raise ValueError("模型或文本无效")
+    key=hashlib.sha256((model+"\n"+text).encode()).hexdigest()
+    path=cache_path(text,model)
     with guard:
         if path.exists(): return dict(read(path),cached=True)
         if key in translating: raise ValueError("该句正在翻译，请稍后再试")

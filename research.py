@@ -20,32 +20,6 @@ def blocks(uid,page):
             else: parts.append(line)
     return parts
 
-def translation(uid,page,model,generate=False):
-    if model not in MODELS: raise ValueError("未知模型")
-    source=blocks(uid,page)
-    key=hashlib.sha256(json.dumps([uid,page,model,source]).encode()).hexdigest()
-    path=DATA/("translation-"+key+".json")
-    cached=read(path)
-    if cached: return dict(cached,cached=True)
-    if not generate: return dict(source=source)
-    if not source or len("".join(source))>10500:
-        raise ValueError("本页没有文字或内容过长，请使用图表解读")
-    trace=[]
-    zh=translate_parts(source,model,trace)
-    result=dict(source=source,zh=zh,model=model,trace=trace)
-    with cache_lock: save(path,result)
-    return result
-
-def vision(uid,page,model,q):
-    blocks(uid,page)
-    with pdf_lock,pymupdf.open(DATA/(uid+".pdf")) as doc:
-        p=doc[page-1]
-        scale=1800/max(p.rect.width,p.rect.height)
-        image="data:image/jpeg;base64,"+base64.b64encode(p.get_pixmap(matrix=pymupdf.Matrix(scale,scale)).tobytes("jpeg",jpg_quality=90)).decode()
-    trace=[]
-    answer=client(model,trace)("图表解读","用中文讲解图片中的图表。逐一说明图号、坐标、箭头、基线或关键数字及其含义。看不清请明确说明，不得臆测。",q,2000,image)
-    return dict(answer=answer,trace=trace,page=page)
-
 def graph():
     from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
     docs=[read(f) for f in sorted(DATA.glob("????????????????????.json"))]
@@ -69,8 +43,8 @@ def graph():
     return dict(nodes=nodes,links=links)
 
 def matrix(ids):
-    if not 2<=len(ids)<=3 or len(set(ids))!=len(ids): raise ValueError("请选择 2–3 篇")
-    topics={"研究目标":"abstract problem aim propose task","方法":"proposed method approach architecture framework","数据集":"datasets benchmark dataset training","实验结果":"performance results accuracy comparison evaluation","局限":"limitations future work failure challenges"}
+    if not 2<=len(ids)<=10 or len(set(ids))!=len(ids): raise ValueError("请选择 2–10 篇")
+    topics={"相关任务":"problem objective task aim abstract","方法差异":"method architecture unlike existing different approach","创新依据":"novel contributions first introduce propose contributions innovation","迁移条件":"requires assumptions limitations training input output"}
     rows=[]
     for name,q in topics.items():
         cells=[]
@@ -97,3 +71,89 @@ def translate_parts(source,model,trace):
         if len(obj)!=len(source) or not all(isinstance(z,str) and z.strip() for z in zh): raise ValueError()
     except (KeyError,TypeError,ValueError): raise ValueError("译文段落未对齐，本次未缓存")
     return zh
+
+def word_boxes(uid,num):
+    with pdf_lock,pymupdf.open(DATA/(uid+".pdf")) as d:
+        p=d[num-1]
+        words=[]
+        for w in p.get_text("words"):
+            r=pymupdf.Rect(w[:4])*p.rotation_matrix
+            words.append([r.x0/p.rect.width,r.y0/p.rect.height,r.width/p.rect.width,r.height/p.rect.height,w[4]])
+        return words
+
+def reader_preview(uid,page,model):
+    import hover
+    if model not in MODELS: raise ValueError("模型无效")
+    source=blocks(uid,page)
+    versions=[model]+[m for m in MODELS if m!=model]
+    legacy={}
+    for m in versions:
+        key=hashlib.sha256(json.dumps([uid,page,m,source]).encode()).hexdigest()
+        cached=read(DATA/("translation-"+key+".json"))
+        if cached: legacy[m]=cached["zh"]
+    items=hover.layout(uid,page)["items"]
+    rows=[]
+    matched=set()
+    for i,text in enumerate(source):
+        zh=None
+        by=None
+        for m in versions:
+            hit=read(hover.cache_path(text,m))
+            if hit or m in legacy:
+                zh=hit["zh"] if hit else legacy[m][i]
+                by=m
+                break
+        partial=[]
+        for j,item in enumerate(items):
+            sentence=item["text"]
+            if j in matched or sentence not in text: continue
+            matched.add(j)
+            if zh: continue
+            for m in versions:
+                hit=read(hover.cache_path(sentence,m))
+                if hit:
+                    partial.append(dict(en=sentence,zh=hit["zh"],model=m))
+                    break
+        rows.append(dict(en=text,zh=zh,model=by,partial=partial))
+    extra=[]
+    for j,item in enumerate(items+read(hover.extra_path(uid,page),[])):
+        if j in matched: continue
+        for m in versions:
+            hit=read(hover.cache_path(item["text"],m))
+            if hit:
+                extra.append(dict(en=item["text"],zh=hit["zh"],model=m))
+                break
+    return dict(rows=rows,extra=extra)
+
+def paragraph(uid,page,model,index):
+    import hover
+    source=blocks(uid,page)
+    if type(index)!=int or not 0<=index<len(source): raise ValueError("段落不存在")
+    return hover.translate_text(source[index],model)
+
+def image_answer(image,q):
+    if not isinstance(image,str) or len(image)>8500000 or not image.startswith("data:image/jpeg;base64,"):
+        raise ValueError("请粘贴不超过 6 MB 的图片")
+    raw=base64.b64decode(image.split(",",1)[1],validate=True)
+    if not raw.startswith(b"\xff\xd8\xff"): raise ValueError("图片格式无效")
+    trace=[]
+    model="deepseek-flash" if "deepseek-flash" in MODELS else MODEL
+    answer=client(model,trace)("图片问答","使用易懂的中文回答用户对所附图片的提问。区分图片可见信息和推测，无法辨认时请说明。",q[:3000],2400,image)
+    return dict(answer=answer,trace=trace)
+
+def relationships(ids):
+    """Lexical comparison of selected papers only, independent of library size."""
+    from itertools import combinations
+    from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+    stop=ENGLISH_STOP_WORDS|set("work paper et al fig figure model models results proposed using used different method methods table approach https www edu".split())
+    vec=TfidfVectorizer(stop_words=sorted(stop),sublinear_tf=True,max_features=12000,token_pattern=r"(?u)\b[a-z]{3,}\b")
+    try:
+        mat=vec.fit_transform([" ".join(paper(uid)["pages"][:4]) for uid in ids]).toarray()
+    except ValueError: return []
+    words=vec.get_feature_names_out()
+    def top(scores):return [str(words[k]) for k in scores.argsort()[::-1][:5] if scores[k]>0]
+    pairs=[]
+    for i,j in combinations(range(len(ids)),2):
+        a,b=mat[i],mat[j]
+        pairs.append(dict(a=i,b=j,score=round(float(a@b),3),common=top(a*b),left=top(a-b),right=top(b-a)))
+    return sorted(pairs,key=lambda x:-x["score"])

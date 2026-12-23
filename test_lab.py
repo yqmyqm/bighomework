@@ -20,6 +20,6 @@ class Lab(TestCase):
             self.assertRaises(ValueError,engine.client,"invalid",[])
 
     def test_matrix_zh(self):
-        with patch.object(app,"matrix",return_value=[dict(cells=[None,dict(text="example")])]),patch.object(app,"translate_parts",return_value=["示例"]):
+        with patch.object(app,"relationships",return_value=[]),patch.object(app,"matrix",return_value=[dict(cells=[None,dict(text="example")])]),patch.object(app,"translate_parts",return_value=["示例"]):
             response=app.app.test_client().post("/research",json=dict(action="matrix_zh",ids=["a","b"],model="test"),headers={"X-Paper":"1"})
             self.assertEqual(response.json["rows"][0]["cells"][1]["zh"],"示例")

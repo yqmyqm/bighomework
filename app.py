@@ -21,7 +21,7 @@ def home(): return app.send_static_file("index.html")
 @app.get("/library")
 def library():
     files=sorted(DATA.glob("????????????????????.json"),key=lambda f:-f.stat().st_mtime)
-    return jsonify(hoverVersion=1,items=[read(f)["meta"] for f in files],model=MODEL,models=MODELS,key=bool(KEY),base=BASE,history=read(DATA/"history.json",[]),evaluation=read(DATA/"results.json"))
+    return jsonify(readerVersion=2,hoverVersion=1,items=[read(f)["meta"] for f in files],model=MODEL,models=MODELS,key=bool(KEY),base=BASE,history=read(DATA/"history.json",[]),evaluation=read(DATA/"results.json"))
 
 @app.post("/upload")
 def upload():
@@ -32,7 +32,9 @@ def upload():
 
 @app.get("/layout/<uid>/<int:num>")
 def sentence_layout(uid,num):
-    return jsonify(hover.layout(uid,num))
+    result=hover.layout(uid,num)
+    result["words"]=word_boxes(uid,num)
+    return jsonify(result)
 
 @app.get("/ocr/<uid>/<int:num>")
 def ocr_labels(uid,num):
@@ -69,7 +71,7 @@ def text_page(uid,num):
 def task():
     x=request.get_json()
     ids=x["ids"]
-    if not 1<=len(ids)<=3 or len(set(ids))!=len(ids): raise ValueError("请选择 1 至 3 篇论文")
+    if not 1<=len(ids)<=10 or len(set(ids))!=len(ids): raise ValueError("请选择 1 至 10 篇论文")
     for uid in ids: paper(uid)
     q=x["q"].strip()
     if not 1<=len(q)<=1200: raise ValueError("问题限 1 至 1200 字")
@@ -109,6 +111,17 @@ def progress(token):
 def graph_api():
     return jsonify(graph())
 
+@app.post("/image-question")
+def picture():
+    x=request.get_json()
+    return jsonify(image_answer(x["image"],x["q"]))
+
+@app.post("/graph-term")
+def term():
+    x=request.get_json()
+    if len(x["text"])>200: raise ValueError("标签过长")
+    return jsonify(hover.translate_text(x["text"],x["model"]))
+
 @app.post("/research")
 def research_api():
     x=request.get_json()
@@ -121,10 +134,10 @@ def research_api():
             zh=translate_parts([c["text"] for c in cells],x["model"],trace)
             for cell,translation_text in zip(cells,zh):
                 cell["zh"]=translation_text
-        return jsonify(rows=rows,trace=trace)
+        return jsonify(rows=rows,trace=trace,pairs=relationships(x["ids"]))
     args=(x["id"],x["page"],x["model"])
-    if action=="vision": return jsonify(vision(*args,x["q"][:1000]))
-    if action in ("preview","translate"): return jsonify(translation(*args,generate=action=="translate"))
+    if action=="preview": return jsonify(reader_preview(*args))
+    if action=="paragraph": return jsonify(paragraph(*args,x["index"]))
     raise ValueError("未知操作")
 
 
@@ -153,7 +166,7 @@ def start():
                 raise ValueError()
         except (httpx.HTTPError,ValueError):
             raise SystemExit(f"端口 {PORT} 已占用，请检查启动窗口或设置 PAPER_PORT。")
-        if not data.get("hoverVersion"):
+        if not data.get("readerVersion"):
             raise SystemExit("旧版 PaperMind 正在运行。请关闭旧版窗口后重新启动。")
         print("PaperMind 已在运行，复用现有服务。",url)
         if not quiet: webbrowser.open(url)

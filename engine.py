@@ -148,6 +148,12 @@ def ask(ids,q,mode="qa",verify=True,context=None,focus=None,*,model=MODEL,stage=
         docs=retrieve(uid,q+" "+keys,k=6 if len(ids)==1 else 3)
         if focus:
             docs=[c for c in index(uid)[0] if c["page"]==focus][:8]
+        elif mode=="compare":
+            for topic in ["novel contributions propose introduce","unlike methods architecture limitations"]:
+                for hit in retrieve(uid,topic,k=3):
+                    if hit not in docs:
+                        docs.insert(0,hit)
+                        break
         elif mode=="read":
             # Diversify the evidence across method, experiments and limitations.
             for topic in ["method framework approach", "results experiments dataset", "limitations conclusion"]:
@@ -162,9 +168,13 @@ def ask(ids,q,mode="qa",verify=True,context=None,focus=None,*,model=MODEL,stage=
         refs.extend(dict(c,doc=n) for c in docs)
     packet=dict(**query,evidence={f"[{i}]":dict(paper=c["doc"],page=c["page"],text=c["text"]) for i,c in enumerate(refs,1)})
     rule="上轮对话仅用于消解指代，不得作为证据。用中文纯文本、短段落回答，每个事实后单独标证据编号如 [1] [2]，不要用页码代替编号。仅依据证据，信息缺失写证据不足。按论文1、论文2等区分来源。"
-    draft=call("论文研读",rule,packet,1600)
+    if mode=="compare":
+        packet["titles"]={str(i):paper(uid)["meta"]["title"] for i,uid in enumerate(ids,1)}
+        rule+="逐篇用标题标识并引用各自证据。按以下顺序组织：共同问题和相关性；逐篇创新点与方法差异；哪些模块能迁移、哪些不兼容及原因；一个统一的研究问题和可验证的论文方案。明确区分原文与【待验证假设】，在假设中说明模块来源、输入输出、适配、数据、基线、消融、评价指标和失败风险。允许判断不宜融合，不能虚构提升或声称首次。核查时保留已标明的假设，核实其前提。"
+    budget= min(7000,1800+450*len(ids)) if mode=="compare" else 1600
+    draft=call("论文研读",rule,packet,budget)
     if verify:
-        draft=call("证据核查","逐句核对草稿、数据和证据编号，修正错误，删除无依据的结论。只输出修订后的回答。"+rule,dict(packet,draft=draft),1800)
+        draft=call("证据核查","逐句核对草稿、数据和证据编号，修正错误，删除无依据的结论。只输出修订后的回答。"+rule,dict(packet,draft=draft),budget+200)
     if any(not 1<=int(i)<=len(refs) for i in re.findall(r"\[(\d+)\]",draft)):
         raise ValueError("模型引用越界，请重新提问")
     if not re.search(r"\[\d+\]",draft) and "证据不足" not in draft:
