@@ -111,13 +111,41 @@ def research_api():
     if action in ("preview","translate"): return jsonify(translation(*args,generate=action=="translate"))
     raise ValueError("未知操作")
 
-if __name__=="__main__":
-    from werkzeug.serving import make_server
-    server=make_server("127.0.0.1",PORT,app,threaded=True)
-    if "--quiet" not in __import__("sys").argv:
-        webbrowser.open(f"http://127.0.0.1:{PORT}")
+
+def start():
+    import socket, sys
+    from werkzeug.serving import ThreadedWSGIServer
+
+    class SingleServer(ThreadedWSGIServer):
+        allow_reuse_address = os.name != "nt"
+
+        def server_bind(self):
+            if os.name == "nt":
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()
+
+    url=f"http://127.0.0.1:{PORT}"
+    quiet="--quiet" in sys.argv
+    with socket.socket() as probe:
+        probe.settimeout(1)
+        occupied=probe.connect_ex(("127.0.0.1",PORT))==0
+    if occupied:
+        try:
+            response=httpx.get(url+"/library",timeout=4,trust_env=False)
+            data=response.json()
+            if not isinstance(data,dict) or not {"items","history","model","evaluation"} <= data.keys():
+                raise ValueError()
+        except (httpx.HTTPError,ValueError):
+            raise SystemExit(f"端口 {PORT} 已占用，请检查启动窗口或设置 PAPER_PORT。")
+        if not data.get("models"):
+            raise SystemExit("旧版 PaperMind 正在运行。请关闭旧版窗口后重新启动。")
+        print("PaperMind 已在运行，复用现有服务。",url)
+        if not quiet: webbrowser.open(url)
+        return
+    server=SingleServer("127.0.0.1",PORT,app)
+    print("PaperMind",url,flush=True)
+    if not quiet: webbrowser.open(url)
     server.serve_forever()
 
-
-
-
+if __name__=="__main__":
+    start()

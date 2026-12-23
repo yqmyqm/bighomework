@@ -1,6 +1,10 @@
 let dual=false,serial=0,translated=null
 const chosen=()=>el('model').value
 function initModels(){
+ if(!Array.isArray(lib.models)||!lib.models.length){
+  lib.models=[lib.model||'deepseek-flash']
+  dialog('需要重启旧版服务','检测到旧版 PaperMind。请关闭旧的启动窗口，重新双击启动.cmd，然后刷新本页。')
+ }
  el('model').innerHTML=lib.models.map(m=>'<option value="'+esc(m)+'">'+esc(m==='deepseek-flash'?'DeepSeek Flash':m==='deepseek-v4-pro'?'DeepSeek Pro':m)+'</option>').join('')
  const prev=localStorage.getItem('pm.model')
  el('model').value=lib.models.includes(prev)?prev:lib.models.includes(lib.model)?lib.model:lib.models[0]
