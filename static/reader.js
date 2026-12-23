@@ -133,7 +133,7 @@ document.getElementById('q').addEventListener('paste',async e=>{
 })
 async function askPicture(){
  busy=true;el('send').disabled=true
- const q=el('q').value.trim()||'请用中文详细解释图片内容。'
+ const q=el('q').value.trim()||'请用两句大白话讲讲这张图。'
  el('result').innerHTML='<p>正在分析图片…</p><progress></progress>'
  try{
   const x=await sendJSON('image-question',{image:pictureData,q})

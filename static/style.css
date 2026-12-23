@@ -68,3 +68,13 @@ td button{border:0;font-size:13px}td b{color:#5347cb}
 #attachment button{flex-shrink:0}
 .chinese .en.pending{display:block}
 #extra label{white-space:normal}
+.bookRow{display:flex;align-items:center;border-radius:10px;margin:4px 0;gap:3px;border:1px solid transparent}
+#list .bookRow button{margin:0;padding:10px 6px;border:0}
+#list .bookRow .book{flex:1;min-width:0}
+#list .bookRow .remove{width:auto;color:#a93d4b;font-size:12px;white-space:nowrap}
+#list .bookRow .remove:hover,#confirmRemove{background:#ffe8ec;color:#a63348}
+#trash{font-size:12px;padding:6px;color:#635e86}
+#result .statement{margin:8px 0;line-height:1.7}
+#result .borrow{font-size:14px;color:#4f4389;padding:8px 12px;border-left:3px solid #9483ea;background:#f6f4ff;margin-bottom:18px}
+#result .answer{font-size:15px}
+@media(max-width:950px){#list .bookRow{flex-shrink:0}#trash{white-space:nowrap}}

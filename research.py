@@ -138,7 +138,7 @@ def image_answer(image,q):
     if not raw.startswith(b"\xff\xd8\xff"): raise ValueError("图片格式无效")
     trace=[]
     model="deepseek-flash" if "deepseek-flash" in MODELS else MODEL
-    answer=client(model,trace)("图片问答","使用易懂的中文回答用户对所附图片的提问。区分图片可见信息和推测，无法辨认时请说明。",q[:3000],2400,image)
+    answer=client(model,trace)("图片问答","先用一句通俗中文直接回答，再用一两句话指出图上依据。默认120字以内，明确要求展开时再详细说。区分可见信息和推测，无法辨认时请说明。",q[:3000],2400,image)
     return dict(answer=answer,trace=trace)
 
 def relationships(ids):

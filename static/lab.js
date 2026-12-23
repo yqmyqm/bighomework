@@ -43,7 +43,7 @@ async function matrix(translate=false){
  const progress=el('detail').firstChild
  const x=await research(translate?'matrix_zh':'matrix',{ids})
  if(!progress.isConnected)return
- wide('创新与迁移证据矩阵','<p>本地关键词匹配的原文候选句，点击可核对。要判断能否融合，请在对比页点击「分析与融合」。</p>'+pairList(x.pairs,ids)+(translate?'<p>中文译文 · '+esc(m)+'</p>':'<button onclick="matrix(true)">翻译矩阵为中文</button>')+'<div style="overflow:auto"><table style="min-width:'+(100+ids.length*255)+'px"><thead><tr><th>维度</th>'+ids.map(uid=>'<th>'+esc(lib.items.find(a=>a.id===uid).title)+'</th>').join('')+'</tr></thead><tbody>'+x.rows.map(r=>'<tr><th>'+r.name+'</th>'+r.cells.map(c=>'<td>'+(c?'<button onclick="locate(\''+c.id+'\','+c.page+')"><b>P.'+c.page+'</b> '+esc(c.text)+(c.zh?'<div class="zh">'+esc(c.zh)+'</div>':'')+'</button>':'未定位')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>')
+ wide('创新与迁移证据矩阵','<p>本地关键词匹配的原文候选句，点击可核对。要判断能否融合，请在对比页点击「简明对比」。</p>'+pairList(x.pairs,ids)+(translate?'<p>中文译文 · '+esc(m)+'</p>':'<button onclick="matrix(true)">翻译矩阵为中文</button>')+'<div style="overflow:auto"><table style="min-width:'+(100+ids.length*255)+'px"><thead><tr><th>维度</th>'+ids.map(uid=>'<th>'+esc(lib.items.find(a=>a.id===uid).title)+'</th>').join('')+'</tr></thead><tbody>'+x.rows.map(r=>'<tr><th>'+r.name+'</th>'+r.cells.map(c=>'<td>'+(c?'<button onclick="locate(\''+c.id+'\','+c.page+')"><b>P.'+c.page+'</b> '+esc(c.text)+(c.zh?'<div class="zh">'+esc(c.zh)+'</div>':'')+'</button>':'未定位')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>')
  }catch(e){dialog('对比失败',esc(e.message))}
 }
 async function network(){

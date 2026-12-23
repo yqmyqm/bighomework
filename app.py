@@ -20,8 +20,32 @@ def home(): return app.send_static_file("index.html")
 
 @app.get("/library")
 def library():
-    files=sorted(DATA.glob("????????????????????.json"),key=lambda f:-f.stat().st_mtime)
-    return jsonify(readerVersion=2,hoverVersion=1,items=[read(f)["meta"] for f in files],model=MODEL,models=MODELS,key=bool(KEY),base=BASE,history=read(DATA/"history.json",[]),evaluation=read(DATA/"results.json"))
+    with lock:
+        files=sorted(DATA.glob("????????????????????.json"),key=lambda f:-f.stat().st_mtime)
+        items=[read(f)["meta"] for f in files]
+        trash=[read(f)["meta"] for f in DATA.glob("????????????????????.removed")]
+        active={m["id"] for m in items}
+        history=[x for x in read(DATA/"history.json",[]) if set(x["ids"])<=active]
+        return jsonify(readerVersion=3,hoverVersion=1,items=items,trash=trash,model=MODEL,models=MODELS,key=bool(KEY),base=BASE,history=history,evaluation=read(DATA/"results.json"))
+
+@app.post("/library/manage")
+def manage():
+    x=request.get_json()
+    uid=x.get("id")
+    if not isinstance(uid,str) or not re.fullmatch("[a-f0-9]{20}",uid):
+        raise ValueError("论文编号无效")
+    src=DATA/(uid+".json")
+    dst=DATA/(uid+".removed")
+    if x.get("action")=="restore":
+        src,dst=dst,src
+    elif x.get("action")!="remove":
+        raise ValueError("请选择删除或恢复")
+    with lock:
+        if not src.exists() or dst.exists(): raise ValueError("文库已变化，请刷新页面")
+        src.rename(dst)
+        index.cache_clear()
+        outline.cache_clear()
+    return jsonify(ok=True)
 
 @app.post("/upload")
 def upload():
@@ -166,7 +190,7 @@ def start():
                 raise ValueError()
         except (httpx.HTTPError,ValueError):
             raise SystemExit(f"端口 {PORT} 已占用，请检查启动窗口或设置 PAPER_PORT。")
-        if not data.get("readerVersion"):
+        if data.get("readerVersion")!=3:
             raise SystemExit("旧版 PaperMind 正在运行。请关闭旧版窗口后重新启动。")
         print("PaperMind 已在运行，复用现有服务。",url)
         if not quiet: webbrowser.open(url)

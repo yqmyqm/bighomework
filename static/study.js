@@ -7,7 +7,7 @@ function scopeLabel(s){el('scope').innerHTML='<button onclick="resetScope()">'+e
 function discuss(){
  if(!id||busy)return
  tab('qa');pending={focus:pg};scopeLabel('仅第 '+pg+' 页')
- el('q').value='请解释本页的核心观点、术语和关键数据，并注明依据。'
+ el('q').value='这页最想说明什么？用两句话讲清楚。'
  el('q').focus()
 }
 function follow(){
@@ -67,7 +67,7 @@ function notebook(){
  const data=notes()
  dialog('研读笔记','<div class="actions"><button onclick="editNote()">＋ 当前页笔记</button><button onclick="exportNotes()">导出全部 Markdown</button></div><p>仅保存于当前浏览器，清理浏览器数据前请导出。</p>'+data.map((n,i)=>'<div class="note"><b>'+esc(n.title)+' · P. '+n.page+'</b><p>'+esc(n.body.slice(0,130))+'</p><div class="actions"><button onclick="openNote('+i+')">回原文</button><button onclick="editNote('+i+')">编辑</button><button onclick="removeNote('+i+')">删除</button></div></div>').join(''))
 }
-function openNote(i){if(busy)return;const n=notes()[i];closeDialog();select(n.uid);go(n.page)}
+function openNote(i){if(busy)return;const n=notes()[i];if(!lib.items.some(x=>x.id===n.uid))return dialog("论文已移除","请先在文库回收站恢复论文，笔记仍保留。");closeDialog();select(n.uid);go(n.page)}
 function removeNote(i){if(confirm('确定删除这条笔记？')){const data=notes();data.splice(i,1);localStorage.setItem('pm.notes',JSON.stringify(data));renderNav();notebook()}}
 function editNote(i=-1,initial='',source=null){
  if(!id)return dialog('笔记','请先导入论文')

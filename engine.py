@@ -29,6 +29,9 @@ def save(path, obj):
 def ingest(name, raw):
     uid = hashlib.sha256(raw).hexdigest()[:20]
     path = DATA / (uid+".json")
+    removed=path.with_suffix(".removed")
+    if removed.exists() and not path.exists() and path.with_suffix(".pdf").exists():
+        removed.rename(path)
     if path.exists():
         return read(path)["meta"]
     try:
@@ -167,14 +170,28 @@ def ask(ids,q,mode="qa",verify=True,context=None,focus=None,*,model=MODEL,stage=
         if not docs: raise ValueError("未找到相关片段，请换用原文术语")
         refs.extend(dict(c,doc=n) for c in docs)
     packet=dict(**query,evidence={f"[{i}]":dict(paper=c["doc"],page=c["page"],text=c["text"]) for i,c in enumerate(refs,1)})
-    rule="上轮对话仅用于消解指代，不得作为证据。用中文纯文本、短段落回答，每个事实后单独标证据编号如 [1] [2]，不要用页码代替编号。仅依据证据，信息缺失写证据不足。按论文1、论文2等区分来源。"
+    rule=("用初学者能懂的中文直接回答，第一句给结论。不要复述问题，不写开场、总结或英文全名。"
+          "专业词第一次出现用日常语言解释。每项事实附一个证据编号如 [1]，只依据本次证据，上轮只用于理解指代。"
+          "无法判断就写证据不足。除非明确要求展开，普通问题用2至3句，尽量不超过120字。")
+    budget=600
+    if mode=="read":
+        rule+="精读用三句讲清：解决什么难题、具体怎么改、结果或局限。每句不超过50字。"
+        budget=800
     if mode=="compare":
         packet["titles"]={str(i):paper(uid)["meta"]["title"] for i,uid in enumerate(ids,1)}
-        rule+="逐篇用标题标识并引用各自证据。按以下顺序组织：共同问题和相关性；逐篇创新点与方法差异；哪些模块能迁移、哪些不兼容及原因；一个统一的研究问题和可验证的论文方案。明确区分原文与【待验证假设】，在假设中说明模块来源、输入输出、适配、数据、基线、消融、评价指标和失败风险。允许判断不宜融合，不能虚构提升或声称首次。核查时保留已标明的假设，核实其前提。"
-    budget= min(7000,1800+450*len(ids)) if mode=="compare" else 1600
+        rule=("用初学者能懂的中文。用户追问某个具体问题时只答该问题，最多三句。其他时候严格按以下格式，不写背景和实验方案。"
+              "开头一句话说哪些论文值得互相借鉴、为什么，最多35字。然后按顺序每篇只写两行，用论文简称。"
+              "第一行：简称｜新在哪：原来怎么做，它改了哪一步，解决了什么麻烦。最多45字，引用该篇证据如 [1]。"
+              "第二行：借给谁：写具体目标论文简称、能借用/需改造/不建议，说明用在对方哪一步、还需做什么新改动。最多55字。"
+              "区分论文事实和未验证的想法。直接照搬不能算自己的创新。无合适对象就说原因，禁止硬凑、编造效果或声称首创。"
+              "只依据本轮证据，证据不足时明确写证据不足。避免术语堆叠和重复。")
+        budget=400+240*len(ids)
+    if any(word in q for word in ("详细","展开","逐步","推导")):
+        rule+="本次用户明确要求展开，可突破字数限制，围绕指定部分分步解释。"
+        budget=max(budget,1800)
     draft=call("论文研读",rule,packet,budget)
     if verify:
-        draft=call("证据核查","逐句核对草稿、数据和证据编号，修正错误，删除无依据的结论。只输出修订后的回答。"+rule,dict(packet,draft=draft),budget+200)
+        draft=call("证据核查","核对事实和编号，保留标明为建议的迁移思路，删掉重复和空话。仅输出精简后的答案。"+rule,dict(packet,draft=draft),budget+200)
     if any(not 1<=int(i)<=len(refs) for i in re.findall(r"\[(\d+)\]",draft)):
         raise ValueError("模型引用越界，请重新提问")
     if not re.search(r"\[\d+\]",draft) and "证据不足" not in draft:
